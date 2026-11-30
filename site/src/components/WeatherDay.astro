@@ -4,6 +4,8 @@
  * location (day sites, overnight last) with three cells Утро / День / Вечер: icon, temperature range, rain
  * chance. Precipitation mm and cloud cover stay in the JSON and the cell tooltip only. Renders nothing when
  * the date has no forecast (outside the 16-day window, or no file).
+ * Not rendered anywhere since the trip ended: a forecast of past days is not what the weather was. Kept (with
+ * data/weather.json and the pipeline step) as a reference mechanism for a future trip.
  */
 import { weather, weatherDay, wmo, fmtBogota, WEATHER_PERIODS, type WeatherPeriod } from '@lib/data';
 interface Props { date: string }

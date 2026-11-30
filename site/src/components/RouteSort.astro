@@ -2,6 +2,8 @@
 /**
  * Place right after a static list of places sorted at build time with sortSitesByRoute (lib/data) whose items carry
  * routeAttrs: re-sorts them by route day against the viewer's clock before first paint (window.routeSort, Base.astro).
+ * Not used since the trip ended (place lists are in plain chronological order, lib/data sortSitesChrono); kept as a
+ * reference mechanism for a future live trip.
  */
 ---
 <script is:inline>window.routeSort && routeSort(document.currentScript.previousElementSibling);</script>

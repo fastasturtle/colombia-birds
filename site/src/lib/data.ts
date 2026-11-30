@@ -8,7 +8,7 @@ import { searchKey } from './filter';
 // content.ts imports this module too; the cycle is safe, both only call each other inside functions
 import { speciesCards } from './content';
 import { traitOpts, traitToken } from './traits';
-import { siteDaysFromDates, fmtDaysShort, bogotaToday, routeRank, sortByRoute } from './dates';
+import { siteDaysFromDates, fmtDaysShort, bogotaToday, routeRank, sortByRoute, sortByRouteChrono } from './dates';
 
 const DATA = join(process.cwd(), '..', 'data');
 /** Optional directory whose files shadow ../data (local testing only, e.g. stub files). */
@@ -344,9 +344,9 @@ export function enAltName(spId: string): string | null {
  */
 /** Site options carry `days`, the site's route days in short form (siteDaysShort; omitted when empty), shown muted
  * after the name in the «Место» picker; pageDate (day pages) drops it for a site visited only on that date.
- * Without pageDate the sites are ordered by route day (sortSitesByRoute, Bogotá today at build time) and carry
- * `dates` (route dates, [] when none) so the picker re-sorts them against the viewer's clock; a day page lists its
- * own sites and keeps siteOrder (itinerary order). */
+ * Without pageDate the sites are in chronological route order (sortSitesChrono) and carry `dates` (route dates,
+ * [] when none) so the picker keeps that order (FacetPicker byRoute); a day page lists its own sites and keeps
+ * siteOrder (itinerary order). */
 export function facetOptions(rows: { family: string; sites: string[] }[], siteOrder: string[], pageDate?: string) {
   const famSet = new Set(rows.map((r) => r.family));
   const siteSet = new Set(rows.flatMap((r) => r.sites));
@@ -354,7 +354,7 @@ export function facetOptions(rows: { family: string; sites: string[] }[], siteOr
   const present = siteOrder.filter((id) => siteSet.has(id));
   return {
     fams: families().filter((f) => famSet.has(f.code)).map((f) => ({ code: f.code, ru: f.names.ru ?? null, en: f.names.en ?? null, sci: f.sci })),
-    sites: (pageDate ? present : sortSitesByRoute(present)).map((id) => {
+    sites: (pageDate ? present : sortSitesChrono(present)).map((id) => {
       const days = siteDaysShort(id, pageDate);
       return { id, name: siteOf.get(id)?.name_ru || siteOf.get(id)?.name || id, ...(days ? { days } : {}), ...(pageDate ? {} : { dates: siteDates(id) }) };
     }),
@@ -449,21 +449,29 @@ export function siteDates(siteId: string): string[] {
 export function siteDayRank(siteId: string, today = bogotaToday()): number {
   return routeRank(siteDates(siteId), today);
 }
-/** Stable sort of site ids (or anything with `id`) by siteDayRank; ties keep the given order. */
+/** Stable sort of site ids (or anything with `id`) by siteDayRank; ties keep the given order.
+ * Kept for reference (a live trip); after the trip the place lists use sortSitesChrono. */
 export function sortSitesByRoute<T extends string | { id: string }>(xs: T[], today = bogotaToday()): T[] {
   return sortByRoute(xs, (x) => siteDates(typeof x === 'string' ? x : x.id), today);
+}
+/** Stable sort of site ids (or anything with `id`) in plain chronological route order: by the site's first route day,
+ * first day first; ties keep the given order, sites without route days last (lib/dates sortByRouteChrono). */
+export function sortSitesChrono<T extends string | { id: string }>(xs: T[]): T[] {
+  return sortByRouteChrono(xs, (x) => siteDates(typeof x === 'string' ? x : x.id));
 }
 /**
  * Attributes for an item of a static place list sorted with sortSitesByRoute, so the inline `routeSort` (Base.astro,
  * RouteSort.astro) can re-sort it against the viewer's clock: data-rd = the site's route dates, data-ri = the item's
  * index before sorting (ties). Nothing for a site without route days: it stays where it is (at the end).
+ * Unused since the trip ended (lists are in plain chronological order); kept as a reference mechanism.
  */
 export function routeAttrs(siteId: string, i: number): Record<string, string | undefined> {
   const ds = siteDates(siteId);
   return ds.length ? { 'data-rd': ds.join(' '), 'data-ri': String(i) } : {};
 }
 
-/* ---- Weather forecast (pipeline step weather, data/weather.json from Open-Meteo); optional, refreshed daily by CI ---- */
+/* ---- Weather forecast (pipeline step weather, data/weather.json from Open-Meteo); optional, refreshed daily by CI.
+ * Not shown since the trip ended (a forecast is not the weather that was); kept for WeatherDay.astro / a future trip. ---- */
 export type WeatherPeriodName = 'morning' | 'day' | 'evening';
 export interface WeatherPeriod {
   t_min: number; t_max: number;
@@ -663,6 +671,49 @@ export function seenOnDay(date: string): SeenGroup | null {
 /** Checklists with no route site (city parks, roadside stops). */
 export function seenOffSite(): SeenGroup | null {
   return seenGroup(observations()?.stats.off_site, (c) => c.site == null);
+}
+/**
+ * «Expected vs seen» of a day or a site page. Expected = the species of the page's list (study list of the day, or
+ * speciesForSites of the site) marked «точно» or «возможно»; n = how many, m = how many of them are in `seen` (the
+ * species of the day's / site's checklists, seenOnDay / seenAtSite), k = species of `seen` that are not expected
+ * (listed as «вряд ли» or not listed at all), so m + k = |seen|. sure / maybe: [seen, expected] per likelihood.
+ */
+export interface ExpectedSeen { n: number; m: number; k: number; sure: [number, number]; maybe: [number, number] }
+export function expectedVsSeen(list: { id: string; state: State }[], seen: Set<string>): ExpectedSeen {
+  const exp = list.filter((x) => x.state === 'sure' || x.state === 'maybe');
+  const expIds = new Set(exp.map((x) => x.id));
+  const per = (s: State): [number, number] => { const xs = exp.filter((x) => x.state === s); return [xs.filter((x) => seen.has(x.id)).length, xs.length]; };
+  const m = exp.filter((x) => seen.has(x.id)).length;
+  return { n: exp.length, m, k: [...seen].filter((id) => !expIds.has(id)).length, sure: per('sure'), maybe: per('maybe') };
+}
+/**
+ * Trip highlights for the home page, all from data/observations.json: the day with most species, the site with most
+ * species, the day with most lifers (by_day lifers: counted on the day of the first sighting) and the family with most
+ * seen species (species index families). Ties go to the earlier day / the site seen first / taxonomic order.
+ * null without observations; a part is null when it has no data.
+ */
+export function tripHighlights() {
+  const o = observations();
+  if (!o) return null;
+  const maxBy = <T,>(xs: T[], v: (x: T) => number) => xs.reduce<T | null>((b, x) => (b === null || v(x) > v(b) ? x : b), null);
+  const days = Object.entries(o.stats.by_day).sort(([a], [b]) => a.localeCompare(b));
+  const firstAt = new Map<string, string>();
+  for (const c of [...o.checklists].sort((a, b) => a.date.localeCompare(b.date))) if (c.site && !firstAt.has(c.site)) firstAt.set(c.site, c.date);
+  const siteRows = Object.entries(o.stats.by_site).sort(([a], [b]) => (firstAt.get(a) ?? '').localeCompare(firstAt.get(b) ?? ''));
+  const famOf = new Map(speciesIndex().map((s) => [s.id, s.family]));
+  const famN = new Map<string, number>();
+  for (const id of Object.keys(o.species)) { const f = famOf.get(id); if (f) famN.set(f, (famN.get(f) ?? 0) + 1); }
+  const fams = families().filter((f) => famN.has(f.code));
+  const richestDay = maxBy(days.filter(([, e]) => e.species > 0), ([, e]) => e.species);
+  const lifersDay = maxBy(days.filter(([, e]) => e.lifers > 0), ([, e]) => e.lifers);
+  const richestSite = maxBy(siteRows.filter(([id, e]) => e.species > 0 && sitesById().has(id)), ([, e]) => e.species);
+  const topFam = maxBy(fams, (f) => famN.get(f.code)!);
+  return {
+    richestDay: richestDay && { date: richestDay[0], species: richestDay[1].species },
+    lifersDay: lifersDay && { date: lifersDay[0], lifers: lifersDay[1].lifers },
+    richestSite: richestSite && { site: sitesById().get(richestSite[0])!, species: richestSite[1].species },
+    topFamily: topFam && { family: topFam, species: famN.get(topFam.code)! },
+  };
 }
 /** Where a checklist was: the site's Russian name, else its eBird location name. */
 export function checklistPlace(c: ObsChecklist): string {

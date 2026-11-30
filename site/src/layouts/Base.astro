@@ -35,6 +35,7 @@ const isCur = (href: string) => (href === base ? path === base || path.startsWit
       // Place lists by route day (RouteSort.astro calls this right after a list, before first paint): re-sorts the
       // box's children that carry data-rd (route dates) / data-ri (order before sorting) against Bogotá today, the
       // rule of lib/dates routeRank, so a page cached offline days ago is still right. Other children stay put.
+      // No page calls it since the trip ended (chronological order instead); kept for a future live trip.
       window.routeSort = function (box) {
         try {
           var t = Date.parse(new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Bogota' }).format(new Date()));
@@ -235,6 +236,8 @@ const isCur = (href: string) => (href === base ? path === base || path.startsWit
   /* seen on the trip (SeenMark.astro, data/observations.json): green check chip; .lifer = new for Anya */
   .seen { display: inline-block; font-size: .72rem; font-weight: 600; line-height: 1.5; color: var(--seen-fg); background: var(--seen-bg);
     border-radius: 999px; padding: 0 7px; white-space: nowrap; }
+  /* seen on the trip, but not on this day / at this site (SeenMark `here`) */
+  .seen.other { background: transparent; color: var(--muted); font-weight: 500; box-shadow: inset 0 0 0 1px var(--line); }
   .lifer { display: inline-block; font-size: .72rem; font-weight: 600; line-height: 1.5; color: var(--accent-2);
     border: 1px solid currentColor; border-radius: 999px; padding: 0 6px; white-space: nowrap; }
   a.chip.tap { display: inline-flex; align-items: center; min-height: 40px; padding: 0 14px; font-size: .9rem; }

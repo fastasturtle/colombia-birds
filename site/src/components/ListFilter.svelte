@@ -1,5 +1,5 @@
 <script lang="ts">
-  /** Species filter controls, likelihood + tag (+ «Все · Видели · Ещё нет» when `seen`: the list has a species seen on the
+  /** Species filter controls, likelihood + tag (+ «Все · Видели · Не видели» when `seen`: the list has a species seen on the
    * trip) (see lib/filter.ts; kept in the page URL). Mount once per page, above the list. */
   import { filter, LEVEL_LABEL, TAG_LABEL, SEEN_LABEL, TAGS, type Level, type Seen } from '../lib/filter';
   import EndemicMark from './EndemicMark.svelte';

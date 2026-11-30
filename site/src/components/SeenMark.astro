@@ -3,11 +3,16 @@
  * «✓ видели» chip for a species seen on the trip (data/observations.json); nothing when not seen. Hover text: first
  * sighting (date, place), number of checklists, «новый вид для Ани» (lib/data seenTitle). `lifer`: also the «лайфер»
  * chip when it is new for Anya; `short`: just «✓» (photo tiles). Styles: .seen / .lifer in Base.astro.
+ * `here` (day and site pages): the species of that day's / site's checklists. Seen there -> the usual green mark
+ * («✓ видели здесь» with hereRu = 'здесь'); seen on the trip but not there -> a muted outlined mark (.seen.other,
+ * «✓ elseRu»), so the green marks on the page are exactly the «увидели» of its «ожидали / увидели» line.
  */
 import { seenInfo, seenTitle } from '@lib/data';
-interface Props { id: string; lifer?: boolean; short?: boolean; class?: string }
-const { id, lifer = false, short = false, class: cls } = Astro.props;
+interface Props { id: string; lifer?: boolean; short?: boolean; class?: string; here?: Set<string> | null; hereRu?: string; elseRu?: string }
+const { id, lifer = false, short = false, class: cls, here = null, hereRu = '', elseRu = 'в другой день' } = Astro.props;
 const info = seenInfo(id);
-const title = info ? seenTitle(id) : '';
+const other = !!info && !!here && !here.has(id);
+const title = !info ? '' : here ? (other ? `${elseRu}: ${seenTitle(id)}` : `${hereRu ? `видели ${hereRu}; ` : ''}${seenTitle(id)}`) : seenTitle(id);
+const text = short ? '✓' : other ? `✓ ${elseRu}` : `✓ видели${here && hereRu ? ` ${hereRu}` : ''}`;
 ---
-{info && <span class:list={['seen', cls]} title={title} aria-label={short ? title : undefined}>{short ? '✓' : '✓ видели'}</span>}{info && lifer && info.lifer && <span class="lifer" title="новый вид для Ани">лайфер</span>}
+{info && <span class:list={['seen', cls, { other }]} title={title} aria-label={short ? title : undefined}>{text}</span>}{info && lifer && info.lifer && <span class="lifer" title="новый вид для Ани">лайфер</span>}

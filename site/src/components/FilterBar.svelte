@@ -73,7 +73,7 @@
   const siteOf = $derived(new Map(sites.map((s) => [s.id, s])));
   const trLabel = $derived(new Map(traits.flatMap((g) => g.values.map((v) => [`${g.key}:${v.key}`, `${g.label}: ${v.label}`] as const))));
 
-  /** the list has a species seen on the trip: show «Все · Видели · Ещё нет» */
+  /** the list has a species seen on the trip: show «Все · Видели · Не видели» */
   let hasSeen = $derived((rows ?? []).some((r) => r.seen));
   let nWithTr = $derived((rows ?? []).filter((r) => r.tr).length);
   let showTraits = $derived(traits.length > 0 && nWithTr > 0);
@@ -124,7 +124,7 @@
     const out: Active[] = [];
     const f = $filter;
     if (f.level !== DEFAULT_FILTER.level) out.push({ key: 'lv', label: f.level === 'sure' ? 'Только «точно»' : '«Точно» и «возможно»', drop: () => filter.update((x) => ({ ...x, level: DEFAULT_FILTER.level })) });
-    if (f.seen !== DEFAULT_FILTER.seen) out.push({ key: 'seen', label: f.seen === 'yes' ? `✓ ${SEEN_LABEL.yes}` : 'Ещё не видели', drop: () => filter.update((x) => ({ ...x, seen: DEFAULT_FILTER.seen })) });
+    if (f.seen !== DEFAULT_FILTER.seen) out.push({ key: 'seen', label: f.seen === 'yes' ? `✓ ${SEEN_LABEL.yes}` : 'Не видели', drop: () => filter.update((x) => ({ ...x, seen: DEFAULT_FILTER.seen })) });
     if (f.tag !== DEFAULT_FILTER.tag) out.push({ key: 'tag', label: `${f.tag === 'end' ? '◆' : f.tag === 'near' ? '◇' : '★'} ${TAG_LABEL[f.tag]}`, drop: () => filter.update((x) => ({ ...x, tag: DEFAULT_FILTER.tag })) });
     for (const c of u.fam) { const fo = famOf.get(c); out.push({ key: `f:${c}`, label: fo ? famName(fo) : c, drop: () => toggle('fam', c) }); }
     for (const s of u.site) out.push({ key: `s:${s}`, label: siteOf.get(s)?.name ?? s, drop: () => toggle('site', s) });

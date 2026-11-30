@@ -3,9 +3,8 @@ import Base from '../../layouts/Base.astro';
 import SpeciesChecklist from '../../components/SpeciesChecklist.astro';
 import ScopeFilter from '../../components/ScopeFilter.svelte';
 import FilterScope from '../../components/FilterScope.astro';
-import RouteSort from '../../components/RouteSort.astro';
 import SeenChecklists from '../../components/SeenChecklists.astro';
-import { sites, regions, siteSpecies, speciesForSites, daysForSite, siteDaysShort, sortSitesByRoute, routeAttrs, hotspotCheck, isOptionalSite, OPTIONAL_SITES_RU, OPTIONAL_SITE_TAG_RU, defaultCounts, listFacets, speciesIndex, fmtDateRu, dayLabel, plural, seenAtSite, type Site } from '@lib/data';
+import { sites, regions, siteSpecies, speciesForSites, daysForSite, siteDaysShort, sortSitesChrono, hotspotCheck, isOptionalSite, OPTIONAL_SITES_RU, OPTIONAL_SITE_TAG_RU, defaultCounts, listFacets, speciesIndex, fmtDateRu, dayLabel, plural, seenAtSite, expectedVsSeen, type Site } from '@lib/data';
 export function getStaticPaths() {
   return sites().map((s) => ({ params: { id: s.id }, props: { s } }));
 }
@@ -19,17 +18,20 @@ const facets = listFacets(items.map((x) => ({ id: x.id, family: famOf.get(x.id) 
 const nVis = dc.total;
 const days = daysForSite(s.id);
 const seenHere = seenAtSite(s.id);
+// «ожидали / увидели»: the site's «точно» + «возможно» species against the species of every checklist at the site
+// (all its days, «проездом» included, as in the «Видели» card); nothing for a site without checklists
+const es = seenHere ? expectedVsSeen(items, seenHere.species) : null;
 const others = sites().filter((o) => o.region === s.region && o.id !== s.id);
-// «Рядом»: by route day (today, upcoming, past most recent first), re-sorted in the browser by RouteSort
+// «Рядом»: in chronological route order (first route day first)
 const othersTour = others.filter((o) => !isOptionalSite(o.id));
-const othersTourSorted = sortSitesByRoute(othersTour.map((o, i) => ({ id: o.id, o, i })));
+const othersTourSorted = sortSitesChrono(othersTour);
 const othersOpt = others.filter((o) => isOptionalSite(o.id));
 const opt = isOptionalSite(s.id);
 const base = import.meta.env.BASE_URL;
 const elev = s.elev_min != null ? (s.elev_max != null && s.elev_max !== s.elev_min ? `${s.elev_min}–${s.elev_max} м` : `${s.elev_min} м`) : null;
 const gbifUrl = `https://www.gbif.org/occurrence/search?taxon_key=212&country=CO&has_coordinate=true&lat=${s.lat - (gb?.radius_km ?? 12) / 111},${s.lat + (gb?.radius_km ?? 12) / 111}&lng=${s.lon - (gb?.radius_km ?? 12) / 111},${s.lon + (gb?.radius_km ?? 12) / 111}`;
 ---
-<Base title={s.name_ru || s.name} description={`${s.name}: высоты, биотоп, eBird-хотспоты и вероятные виды`}>
+<Base title={s.name_ru || s.name} description={`${s.name}: высоты, биотоп, eBird-хотспоты, кого ожидали и кого видели`}>
   <p class="muted meta" style={`border-left:4px solid ${region?.color ?? 'var(--line)'}`}>{region?.name_ru ?? s.region} · {s.department}</p>
   <h1>{s.name}</h1>
   {s.name_ru && s.name_ru !== s.name && <p class="ru">{s.name_ru}</p>}
@@ -41,7 +43,7 @@ const gbifUrl = `https://www.gbif.org/occurrence/search?taxon_key=212&country=CO
       {s.coords_approx && <span class="muted"> (примерно)</span>}
     </td></tr>
     {days.length > 0 && <tr><th>В маршруте</th><td>{days.map((d) => <a class="chip tap" href={`${base}days/${d.date}/`}>{fmtDateRu(d.date, false)} · {dayLabel(d)}</a>)}</td></tr>}
-    {days.length === 0 && <tr><th>В маршруте</th><td class="muted">{opt ? `${OPTIONAL_SITE_TAG_RU}, возможный самостоятельный выезд из Боготы` : 'нет в плане'}</td></tr>}
+    {days.length === 0 && <tr><th>В маршруте</th><td class="muted">{opt ? `${OPTIONAL_SITE_TAG_RU}, кандидат на самостоятельный выезд из Боготы` : 'не было'}</td></tr>}
   </table>
   {s.notes_ru && <p>{s.notes_ru}</p>}
   {s.ebird_hotspots?.length > 0 && (
@@ -57,19 +59,19 @@ const gbifUrl = `https://www.gbif.org/occurrence/search?taxon_key=212&country=CO
 
   {seenHere && <SeenChecklists g={seenHere} on="site" />}
 
-  {items.length === 0 ? <><h2>Виды</h2><p class="card muted">Данных пока нет.</p></> : (
+  {items.length === 0 ? <><h2>Виды</h2><p class="card muted">Данных нет.</p></> : (
     <FilterScope ctx={facets.ctx}>
       <h2 class="vh">Виды <span class="cnt muted" data-lf-summary>{nVis} {plural(nVis, 'вид', 'вида', 'видов')}{dc.interesting > 0 && ` · ${dc.interesting} ${plural(dc.interesting, 'интересный', 'интересных', 'интересных')}`}</span></h2>
+      {es && <p class="exp"><span class="ck" aria-hidden="true">✓</span> Из {es.n} {plural(es.n, 'ожидавшегося', 'ожидавшихся', 'ожидавшихся')} (точно и возможно) увидели здесь <b>{es.m}</b>: точно — {es.sure[0]} из {es.sure[1]}, возможно — {es.maybe[0]} из {es.maybe[1]}. Сверх ожидавшихся («вряд ли» и вне списка)&nbsp;— <b>{es.k}</b>.</p>}
       <ScopeFilter client:load fams={facets.fams} sites={facets.sites} total={items.length} />
-      <SpeciesChecklist items={items} fa={(x) => facets.attrs(x, [], { alt: true, sci: true })} />
+      <SpeciesChecklist items={items} fa={(x) => facets.attrs(x, [], { alt: true, sci: true })} seenHere={seenHere?.species ?? null} />
     </FilterScope>
   )}
 
   {othersTour.length > 0 && (
     <>
       <h2>Рядом, {region?.name_ru}</h2>
-      <p>{othersTourSorted.map(({ o, i }) => <a class="chip tap" href={`${base}sites/${o.id}/`} {...routeAttrs(o.id, i)}>{o.name_ru || o.name}{siteDaysShort(o.id) && <span class="sdays">{siteDaysShort(o.id)}</span>}</a>)}</p>
-      <RouteSort />
+      <p>{othersTourSorted.map((o) => <a class="chip tap" href={`${base}sites/${o.id}/`}>{o.name_ru || o.name}{siteDaysShort(o.id) && <span class="sdays">{siteDaysShort(o.id)}</span>}</a>)}</p>
     </>
   )}
   {othersOpt.length > 0 && (
@@ -94,6 +96,8 @@ const gbifUrl = `https://www.gbif.org/occurrence/search?taxon_key=212&country=CO
   .vh { margin-bottom: 2px; }
   .vh .cnt { font-size: .9rem; font-weight: 500; margin-left: 6px; white-space: nowrap; }
   .small { font-size: .85rem; }
+  .exp { margin: 2px 0 4px; font-size: .88rem; }
+  .exp .ck, .exp b { color: var(--seen-fg); }
   .hs a.chip.tap { max-width: 100%; gap: 8px; }
   .hsn { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
   .hsc { color: var(--muted); white-space: nowrap; font-size: .8rem; }
