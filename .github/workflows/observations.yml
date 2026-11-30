@@ -1,23 +1,26 @@
 name: observations
 
-# Every 2 hours: Anya's new eBird checklists from the public trip report (pipeline step `ebird_trip`, no AI), then
-# `observations` rebuilds data/observations.json, then `igor500` refreshes data/igor500.json (hidden page /igor-500/).
+# Manual only since the trip ended (2026-10-25): Actions → observations → Run workflow. Fetches Anya's new eBird
+# checklists from the public trip report (pipeline step `ebird_trip`, no AI), then `observations` rebuilds
+# data/observations.json.
 # Commits pipeline/sources/ebird/trip_report.csv, its state file and data/ back via pipeline/ci_commit.sh, which
-# dispatches deploy.yml only after a real push: an unchanged report writes nothing (ebird_trip and igor500 leave
-# their files untouched), so most runs commit and deploy nothing.
+# dispatches deploy.yml only after a real push: an unchanged report writes nothing (ebird_trip leaves its files
+# untouched), so such a run commits and deploys nothing.
 # With the EBIRD_API_KEY secret the step reads full checklists from the eBird API (protocol, effort, comments);
 # without it, species and counts from the trip report only. The manual export (`observations --import`) stays the
 # richer source and wins per checklist.
-# Two triggers every 2 hours: the Cloudflare Worker cron at :47 (worker/, `47 */2 * * *`, dispatches this workflow
-# on main with input scheduled=true; fires to the minute) and GitHub's own cron at :17 as a fallback (GitHub delays
-# schedules by hours under load). A duplicate run is harmless: nothing new, a couple of requests, no commit.
-# Scheduled runs stop by themselves the day after the trip: the guard step compares today (Bogotá) with the last
-# date of data/itinerary.json + 1 day and skips the fetch when it is later. This applies to the GitHub schedule and
-# to the Worker dispatch (scheduled=true); a human «Run workflow» with the default input always runs.
+# During the trip it ran every 2 hours from two triggers: the Cloudflare Worker cron at :47 (worker/,
+# `47 */2 * * *`, dispatched this workflow on main with input scheduled=true) and GitHub's own cron at :17 as a
+# fallback (GitHub delays schedules by hours under load). Both are now disabled (the GitHub one is commented out
+# below, the Worker has `crons = []`); uncomment / restore them to re-enable for a future trip.
+# The trip-end guard stays: a scheduled run (GitHub cron, or a dispatch with scheduled=true) skips the fetch once
+# today (Bogotá) is later than the last date of data/itinerary.json + 1 day; a human «Run workflow» with the
+# default input always runs.
 
 on:
-  schedule:
-    - cron: "17 */2 * * *"   # fallback; off the full hour: GitHub delays :00 schedules for hours under load (19.10: 5–7 h)
+  # Disabled after the trip ended 2026-10-25; uncomment to re-enable.
+  # schedule:
+  #   - cron: "17 */2 * * *"   # fallback; off the full hour: GitHub delays :00 schedules for hours under load (19.10: 5–7 h)
   workflow_dispatch:
     inputs:
       scheduled:
@@ -83,15 +86,6 @@ jobs:
         if: steps.trip.outputs.active == 'true'
         working-directory: pipeline
         run: uv run python run.py ebird_trip observations
-
-      # Hidden page /igor-500/: data/igor500.json (derived only, see pipeline/steps/build_igor500.py), 4 requests to
-      # the same trip report. continue-on-error: a failed refresh (ebird.org down, person not found) leaves the old
-      # file and must not block the observations commit below; the next run tries again.
-      - name: Refresh /igor-500/ data
-        if: steps.trip.outputs.active == 'true'
-        continue-on-error: true
-        working-directory: pipeline
-        run: uv run python run.py igor500
 
       - name: Commit data
         if: steps.trip.outputs.active == 'true'

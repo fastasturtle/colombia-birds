@@ -5,7 +5,7 @@ Receives «Сообщить об ошибке» submissions from the site and fi
 
 - `GET /` → `{"ok":true,"service":"colombia-birds-reports"}` (health)
 - `OPTIONS /report` → CORS preflight (origins `https://fastasturtle.github.io`, `http://localhost:4321`)
-- cron triggers dispatch GitHub workflows (see «Cron: запуск workflow» below)
+- cron triggers dispatched GitHub workflows during the trip; disabled since it ended (see «Cron: запуск workflow» below)
 - `POST /report` JSON `{page, species?, heading?, message, honeypot, ua}` → `{ok:true, issue:N}`
   - 403 unknown origin, 400 bad JSON / non-empty honeypot / message empty or > 1000 chars,
     429 more than 5 reports per IP per 10 min (KV `RATE`, TTL 600 s), 502 GitHub error (generic text).
@@ -21,8 +21,16 @@ and prints the Worker URL in the job summary. Then set the repo variable
 
 ## Cron: запуск workflow
 
+**Сейчас выключено.** После окончания поездки (2026-10-25) в `wrangler.toml` стоит `crons = []`, старые строки
+оставлены рядом комментарием. Именно пустой массив снимает расписания при `wrangler deploy` (wrangler делает
+`PUT /schedules` с переданным списком); если убрать блок `[triggers]` совсем, wrangler расписания не трогает и
+старые cron продолжают работать. Обработчик `scheduled` в `src/index.ts` остался как есть и без cron просто не
+вызывается; `POST /report` работает как раньше. Cron GitHub в самих workflow тоже закомментированы, оба workflow
+запускаются только вручную (Actions → Run workflow). Ниже описано, как это работало в поездке; чтобы включить
+снова, верните строки cron в `wrangler.toml` и раскомментируйте `schedule:` в workflow.
+
 Расписания GitHub под нагрузкой опаздывают на часы (19.10: `observations` раз в 5–7 часов вместо 2), а cron
-Cloudflare срабатывает в ту же минуту. Поэтому Worker сам запускает workflow через GitHub REST API
+Cloudflare срабатывает в ту же минуту. Поэтому Worker сам запускал workflow через GitHub REST API
 (`POST /repos/fastasturtle/colombia-birds/actions/workflows/<file>/dispatches`, ветка `main`), обработчик
 `scheduled` в `src/index.ts`, расписания в `[triggers]` `wrangler.toml` (UTC):
 
@@ -33,7 +41,7 @@ Cloudflare срабатывает в ту же минуту. Поэтому Work
 
 Имена файлов и ветка лежат в `[vars]` (`OBSERVATIONS_WORKFLOW`, `WEATHER_WORKFLOW`, `DISPATCH_REF`); строки cron
 должны совпадать с `CRON_*` в `src/index.ts` (`event.cron` приходит дословно из `wrangler.toml`). Cron GitHub в
-самих workflow остались запасными (`observations` в :17, `weather` в 10:13); двойной прогон безвреден: второй ничего
+самих workflow были запасными (`observations` в :17, `weather` в 10:13); двойной прогон безвреден: второй ничего
 нового не находит и ничего не коммитит. Ручной «Run workflow» у `observations` (по умолчанию `scheduled = false`)
 работает всегда.
 
@@ -41,8 +49,8 @@ Cloudflare срабатывает в ту же минуту. Поэтому Work
 `wrangler.deploy.toml` как есть. Worker передеплоивает `.github/workflows/worker.yml` при пуше в `main`, если
 изменились `worker/**` или сам workflow.
 
-**Токен.** Тот же секрет `REPORTS_TOKEN` (в Worker `GITHUB_REPORTS_TOKEN`), что создаёт issues. Для dispatch ему
-нужны права:
+**Токен.** Тот же секрет `REPORTS_TOKEN` (в Worker `GITHUB_REPORTS_TOKEN`), что создаёт issues. Для dispatch (если
+cron снова включат) ему нужны права:
 - fine-grained PAT: на репозиторий `fastasturtle/colombia-birds` кроме **Issues: Read and write** ещё
   **Actions: Read and write**. Без него dispatch отвечает 403. Поправить права на
   https://github.com/settings/personal-access-tokens (Edit у токена); при смене одних прав значение токена не

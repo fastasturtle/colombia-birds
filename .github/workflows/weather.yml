@@ -1,17 +1,20 @@
 name: weather
 
-# Daily forecast for the trip days (pipeline step `weather`, Open-Meteo, no key, no AI): writes
-# data/weather.json, commits it back via pipeline/ci_commit.sh and, when something was pushed to main,
-# dispatches deploy.yml (ci_commit.sh does that only after a real push, so an unchanged file, or a run
-# after the trip when the step leaves the file untouched, deploys nothing).
-# Two triggers at 10:13 UTC: the Cloudflare Worker cron (worker/, `13 10 * * *`, dispatches this workflow on main;
-# fires to the minute) and GitHub's own cron below as a fallback (GitHub delays schedules by hours under load).
-# A duplicate run is harmless: the second one finds the file unchanged and commits nothing. No trip-end guard here:
-# outside the forecast window the step leaves data/weather.json untouched.
+# Manual only since the trip ended (2026-10-25): Actions → weather → Run workflow.
+# Forecast for the trip days (pipeline step `weather`, Open-Meteo, no key, no AI): writes data/weather.json,
+# commits it back via pipeline/ci_commit.sh and, when something was pushed to main, dispatches deploy.yml
+# (ci_commit.sh does that only after a real push, so an unchanged file, or a run after the trip when the step
+# leaves the file untouched, deploys nothing). No trip-end guard here: outside the forecast window the step leaves
+# data/weather.json untouched.
+# During the trip it ran daily at 10:13 UTC (05:13 Bogotá) from two triggers: the Cloudflare Worker cron
+# (worker/, `13 10 * * *`, dispatched this workflow on main) and GitHub's own cron as a fallback (GitHub delays
+# schedules by hours under load). Both are now disabled (the GitHub one is commented out below, the Worker has
+# `crons = []`); uncomment / restore them to re-enable for a future trip.
 
 on:
-  schedule:
-    - cron: "13 10 * * *"   # fallback; 05:13 Bogotá (UTC-5); off the full hour, GitHub delays :00 schedules under load
+  # Disabled after the trip ended 2026-10-25; uncomment to re-enable.
+  # schedule:
+  #   - cron: "13 10 * * *"   # fallback; 05:13 Bogotá (UTC-5); off the full hour, GitHub delays :00 schedules under load
   workflow_dispatch:
 
 permissions:
