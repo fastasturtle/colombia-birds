@@ -3,10 +3,12 @@
  * Day page = a short study page for the evening before: facts, the day's sites, and «Виды дня»
  * (data/study_lists.json: every species of the day's sites with state + «интересная»), grouped by bird group,
  * filtered by the shared FilterBar (ScopeFilter.svelte). No study list -> no species section.
+ * After the trip: under «Виды дня» the «ожидали / увидели» line (lib/data expectedVsSeen against the species of the
+ * day's checklists, seenOnDay) and a green ✓ on the tiles seen that day (muted outlined ✓: seen on another day);
+ * a day without checklists shows neither. The weather forecast is no longer shown (WeatherDay.astro is kept).
  */
 import Base from '../../layouts/Base.astro';
 import SiteCard from '../../components/SiteCard.astro';
-import WeatherDay from '../../components/WeatherDay.astro';
 import StudyTile from '../../components/StudyTile.astro';
 import ThumbLightbox from '../../components/ThumbLightbox.svelte';
 import ScopeFilter from '../../components/ScopeFilter.svelte';
@@ -14,7 +16,7 @@ import EndemicMark from '../../components/EndemicMark.svelte';
 import FilterScope from '../../components/FilterScope.astro';
 import SeenChecklists from '../../components/SeenChecklists.astro';
 import {
-  itinerary, sites, regions, siteSpecies, speciesIndex, groups, groupOfFamily, studyList, defaultCounts, sitesListing, listFacets, siteDaysShort, fmtDateRu, dayLabel, plural, MEDIA_BASE, seenOnDay,
+  itinerary, sites, regions, siteSpecies, speciesIndex, groups, groupOfFamily, studyList, defaultCounts, sitesListing, listFacets, siteDaysShort, fmtDateRu, dayLabel, plural, MEDIA_BASE, seenOnDay, expectedVsSeen,
   type Day, type IndexEntry, type StudyEntry,
 } from '@lib/data';
 export function getStaticPaths() {
@@ -51,9 +53,11 @@ const nVis = dc.total;
 const allNew = list.every((x) => x.new_for_route);
 const ss = siteSpecies();
 const radii = [...new Set(studySites.map((id) => ss[id]?.radius_km).filter(Boolean))];
+// «ожидали / увидели» (only on a day with checklists; no misleading zeros on a day without)
+const es = seenDay && list.length ? expectedVsSeen(list, seenDay.species) : null;
 const short = (d: Day) => `${fmtDateRu(d.date, false)} · ${dayLabel(d)}`;
 ---
-<Base title={`${fmtDateRu(day.date, false)}: ${day.title_ru}`} description={`${dayLabel(day)}: ${day.title_ru}. Виды дня: кого увидим точно, кого возможно, кто интересен.`}>
+<Base title={`${fmtDateRu(day.date, false)}: ${day.title_ru}`} description={`${dayLabel(day)}: ${day.title_ru}. Виды дня: кого ожидали (точно, возможно), кого увидели, кто интересен.`}>
   <header class="dh" style={`border-left-color:${region?.color ?? 'var(--line)'}`}>
     <p class="muted meta">{fmtDateRu(day.date)} · {dayLabel(day)}{region && <> · {region.name_ru}</>}</p>
     <h1>{day.title_ru}</h1>
@@ -63,7 +67,6 @@ const short = (d: Day) => `${fmtDateRu(d.date, false)} · ${dayLabel(d)}`;
     <tr><th>Переезды</th><td>{day.travel_ru || '—'}</td></tr>
     <tr><th>Ночёвка</th><td>{day.overnight_site && siteOf[day.overnight_site] ? <><a href={`${base}sites/${day.overnight_site}/`}>{day.overnight}</a>{siteDaysShort(day.overnight_site, day.date) && <span class="sdays">{siteDaysShort(day.overnight_site, day.date)}</span>}</> : day.overnight}{day.elev_sleep != null && <span class="muted"> · {day.elev_sleep} м</span>}</td></tr>
   </table>
-  <WeatherDay date={day.date} />
 
   {daySites.length > 0 && <div class="strip">{daySites.map((s) => <SiteCard s={s} pageDate={day.date} />)}</div>}
   {seenDay && <SeenChecklists g={seenDay} on="day" />}
@@ -72,13 +75,14 @@ const short = (d: Day) => `${fmtDateRu(d.date, false)} · ${dayLabel(d)}`;
     <section>
       <FilterScope ctx={facets.ctx}>
         <h2 class="vh">Виды дня <span class="cnt muted" data-lf-summary>{nVis} {plural(nVis, 'вид', 'вида', 'видов')}{dc.interesting > 0 && ` · ${dc.interesting} ${plural(dc.interesting, 'интересный', 'интересных', 'интересных')}`}</span></h2>
+        {es && <p class="exp"><span class="ck" aria-hidden="true">✓</span> Из {es.n} {plural(es.n, 'ожидавшегося', 'ожидавшихся', 'ожидавшихся')} (точно и возможно) увидели <b>{es.m}</b>: точно — {es.sure[0]} из {es.sure[1]}, возможно — {es.maybe[0]} из {es.maybe[1]}. Сверх ожидавшихся («вряд ли» и вне списка)&nbsp;— <b>{es.k}</b>.</p>}
         {!allNew && <p class="muted newl" data-lf-new></p>}
         <ScopeFilter client:load fams={facets.fams} sites={facets.sites} total={list.length} />
         {dayGroups.map((g) => (
           <div data-lf-group>
             <h3 class="grp">{g.name}</h3>
             <div class="tiles">
-              {g.rows.map(({ f, s, at }) => <StudyTile s={s} state={f.state} why={f.why} isNew={f.new_for_route} fa={facets.attrs(s, at, { alt: true })} />)}
+              {g.rows.map(({ f, s, at }) => <StudyTile s={s} state={f.state} why={f.why} isNew={f.new_for_route} fa={facets.attrs(s, at, { alt: true })} seenHere={seenDay?.species ?? null} />)}
             </div>
           </div>
         ))}
@@ -117,6 +121,8 @@ const short = (d: Day) => `${fmtDateRu(d.date, false)} · ${dayLabel(d)}`;
   .vh { margin-bottom: 2px; }
   .vh .cnt { font-size: .9rem; font-weight: 500; margin-left: 6px; white-space: nowrap; }
   .newl { margin: 0; font-size: .85rem; }
+  .exp { margin: 2px 0 4px; font-size: .88rem; }
+  .exp .ck, .exp b { color: var(--seen-fg); }
   .pn { display: flex; justify-content: space-between; gap: 12px; margin-top: 24px; padding-top: 4px; border-top: 1px solid var(--line); }
   .pn a { min-height: 44px; display: inline-flex; align-items: center; }
   .pn a:last-child { text-align: right; }

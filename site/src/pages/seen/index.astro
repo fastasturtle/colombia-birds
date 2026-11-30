@@ -1,11 +1,11 @@
 ---
 /**
- * «Увидели»: what we have already seen on the trip, from Anya's eBird checklists (data/observations.json, pipeline step
+ * «Увидели»: what we saw on the trip, from Anya's eBird checklists (data/observations.json, pipeline step
  * observations). Header numbers, a table by day and one by site (+ checklists off the route sites), «Группа» (eBird's
  * species / checklist counts per participant of the trip report, numbers only, `group`; a participant's own
  * window in the report, `period`, as a muted line under the name), then every seen
- * species grouped by the day of its first sighting (newest day first; shared filter, ✓ and «лайфер» marks), species
- * the site's database lacks, and the source line.
+ * species grouped by the day of its first sighting (first day first; shared filter, ✓ and «лайфер» marks), species
+ * the site's database lacks, and the source line (no data-freshness stamps: the trip is over).
  */
 import Base from '../../layouts/Base.astro';
 import SpeciesRow from '../../components/SpeciesRow.astro';
@@ -13,7 +13,7 @@ import ScopeFilter from '../../components/ScopeFilter.svelte';
 import FilterScope from '../../components/FilterScope.astro';
 import ThumbLightbox from '../../components/ThumbLightbox.svelte';
 import {
-  observations, speciesIndex, sites, itinerary, routeState, whyInteresting, sitesListing, listFacets, fmtDateRu, lastChecklist, dayLabel, plural, MEDIA_BASE,
+  observations, speciesIndex, sites, itinerary, routeState, whyInteresting, sitesListing, listFacets, fmtDateRu, dayLabel, plural, MEDIA_BASE,
   type SeenStats,
 } from '@lib/data';
 import { fmtDaysShort, fmtRangeShort } from '@lib/dates';
@@ -31,25 +31,14 @@ const siteDays = (id: string) => fmtDaysShort((o?.checklists ?? []).filter((c) =
 const bySite = Object.entries(st?.by_site ?? {}).sort(([a], [b]) => (siteFirst.get(a) ?? 1e9) - (siteFirst.get(b) ?? 1e9) || a.localeCompare(b));
 const offDays = fmtDaysShort((o?.checklists ?? []).filter((c) => c.site == null).map((c) => c.date));
 
-// species grouped by the date of the first sighting, newest first; inside a group in taxonomic order
+// species grouped by the date of the first sighting, in trip order; inside a group in taxonomic order
 const route = [...new Set(itinerary().flatMap((d) => d.sites))];
 const rows = Object.entries(o?.species ?? {}).map(([id, sp]) => ({ s: idx.get(id)!, sp, state: routeState(id), why: whyInteresting(id), at: sitesListing(id, route) }))
   .filter((r) => r.s);
 const facets = listFacets(rows.map((r) => ({ id: r.s.id, family: r.s.family, sites: r.at })), route);
-const groups = [...new Set(rows.map((r) => r.sp.first))].sort().reverse()
+const groups = [...new Set(rows.map((r) => r.sp.first))].sort()
   .map((date) => ({ date, rows: rows.filter((r) => r.sp.first === date).sort((a, b) => a.s.taxon_order - b.s.taxon_order) }));
 const nDays = st?.days ?? 0;
-const exported = o?.exported ? fmtDateRu(o.exported, false) : '';
-// last trip-report fetch (step ebird_trip) in Bogotá time: '18 октября, 13:11'
-const fetchedRu = (() => {
-  if (!o?.fetched) return '';
-  const t = new Date(o.fetched);
-  if (Number.isNaN(t.getTime())) return '';
-  const [d, hm] = t.toLocaleString('sv-SE', { timeZone: 'America/Bogota', hour12: false }).split(' ');
-  return `${fmtDateRu(d, false)}, ${hm.slice(0, 5)}`;
-})();
-const lastCl = lastChecklist();
-const lastClRu = lastCl && lastCl.date !== o?.exported ? `${fmtDateRu(lastCl.date, false)}${lastCl.time ? `, ${lastCl.time}` : ''}` : '';
 const dayCell = (date: string) => {
   const d = dayOf.get(date);
   return { href: d ? `${base}days/${date}/` : null, label: fmtDateRu(date, false), short: fmtDaysShort([date]), sub: d ? dayLabel(d) : '' };
@@ -60,9 +49,9 @@ const totalCells = st ? [st.species, byDay.reduce((a, [, e]) => a + e.lifers, 0)
 // «Группа»: eBird's count per participant of the trip report (numbers only), Anya's row marked
 const grp = o?.group;
 ---
-<Base title="Увидели" description="Что мы уже увидели в туре: виды по дням и локациям, новые виды для Ани, чеклисты eBird">
+<Base title="Увидели" description="Что мы увидели в туре: виды по дням и локациям, новые виды для Ани, чеклисты eBird">
   <h1>Увидели</h1>
-  {!o || !st ? <p class="card muted">Наблюдений пока нет.</p> : (
+  {!o || !st ? <p class="card muted">Наблюдений нет.</p> : (
     <>
       <div class="kpis">
         <div class="kpi"><b>{st.species}</b><span>{plural(st.species, 'вид', 'вида', 'видов')}</span></div>
@@ -144,7 +133,7 @@ const grp = o?.group;
           </ul>
         </>
       )}
-      <p class="muted small foot-n">По чеклистам {o.observer === 'Аня' ? 'Ани' : o.observer} в eBird{fetchedRu ? <>: обновлено {fetchedRu} (отчёт поездки), выгрузка от {exported}</> : <>, выгрузка от {exported}</>}{lastClRu && <>{fetchedRu ? '; ' : ', '}последний чеклист {lastClRu}</>}.</p>
+      <p class="muted small foot-n">По чеклистам {o.observer === 'Аня' ? 'Ани' : o.observer} в eBird (выгрузка eBird и отчёт поездки).</p>
     </>
   )}
 </Base>

@@ -70,7 +70,18 @@ export function routeRank(dates: string[], today: string): number {
   }
   return best;
 }
-/** Stable sort by routeRank: ties (and places without days, at the end) keep their given order. */
+/**
+ * Stable sort by routeRank: ties (and places without days, at the end) keep their given order.
+ * Kept for reference (a live trip): since the trip is over, place lists use sortByRouteChrono instead.
+ */
 export function sortByRoute<T>(xs: T[], datesOf: (x: T) => string[], today: string): T[] {
   return xs.map((x, i) => ({ x, i, r: routeRank(datesOf(x), today) })).sort((a, b) => a.r - b.r || a.i - b.i).map((o) => o.x);
+}
+/**
+ * Plain chronological route order (the trip is over): by a place's first route day, first day first; ties and places
+ * without days (at the end) keep their given order. No clock involved, so the order is the same at build and in the browser.
+ */
+export function sortByRouteChrono<T>(xs: T[], datesOf: (x: T) => string[]): T[] {
+  const first = (ds: string[]) => (ds.length ? [...ds].sort()[0] : '￿');
+  return xs.map((x, i) => ({ x, i, k: first(datesOf(x)) })).sort((a, b) => (a.k < b.k ? -1 : a.k > b.k ? 1 : a.i - b.i)).map((o) => o.x);
 }

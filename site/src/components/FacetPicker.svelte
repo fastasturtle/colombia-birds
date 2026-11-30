@@ -14,8 +14,8 @@
    * (OR between the checked ones). Counts as lib/facets.ts gives them: absolute, or «+N» once something is checked
    * (species the row would add); zero rows dimmed. Options come in their given order (taxonomic for families, route
    * for sites); when the list is long (> fold), rows with a count (and checked ones) first, then the rest. With `byRoute`
-   * (places) the rows go by route day against the viewer's clock instead (lib/dates sortByRoute: today, upcoming, past
-   * most recent first, no days last), checked ones included, so a row never jumps when it is toggled.
+   * (places) the rows go in chronological route order instead (lib/dates sortByRouteChrono: first route day first, no
+   * days last; the trip is over, so no «today» ordering), checked ones included, so a row never jumps when it is toggled.
    * Search: the option's label, sub and terms, ignoring case, ё/е and accents.
    * Closes on outside click, Escape (focus back to the button), Tab out and when another picker opens; opening focuses
    * the search, ↓ / ↑ move between the search and the rows, Enter or Space toggles a row.
@@ -23,7 +23,7 @@
   import { onMount } from 'svelte';
   import { normQ, afterPaint } from '../lib/filter';
   import { plural } from '../lib/facets';
-  import { sortByRoute, bogotaToday } from '../lib/dates';
+  import { sortByRouteChrono } from '../lib/dates';
 
   interface Props {
     /** group name for screen readers («Выбор мест») */
@@ -54,8 +54,7 @@
   const key = (s: string) => normQ(s).normalize('NFD').replace(/\p{M}/gu, '');
   const keys = $derived(new Map(options.map((o) => [o.key, [o.label, o.plain ? null : o.sub, ...(o.terms ?? [])].filter((x): x is string => !!x).map(key)])));
   let ordered = $derived.by(() => {
-    // the clock is read when the list is (re)built, i.e. in the browser once the dropdown opens
-    if (byRoute) return sortByRoute(options, (o) => o.dates ?? [], bogotaToday());
+    if (byRoute) return sortByRouteChrono(options, (o) => o.dates ?? []);
     if (!counts || options.length <= fold) return options;
     const main: PickOpt[] = [], rest: PickOpt[] = [];
     for (const o of options) (sel.includes(o.key) || (counts[o.key] ?? 0) > 0 ? main : rest).push(o);

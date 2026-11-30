@@ -2,149 +2,91 @@
 import Base from '../layouts/Base.astro';
 import RouteMap from '../components/RouteMap.svelte';
 import DayCard from '../components/DayCard.astro';
-import { itinerary, itineraryWithSpecies, sites, regions, fmtDateRu, plural, observations, lastChecklist } from '@lib/data';
+import { itinerary, itineraryWithSpecies, sites, regions, fmtDateRu, plural, observations, tripHighlights } from '@lib/data';
 import { fmtDaysShort } from '@lib/dates';
+// The trip is over (Oct 2026): the home page is a trip report. No «today» logic here any more: the summary and the
+// highlights come from data/observations.json at build time, the days are one plain chronological list.
 const days = itinerary();
 const dws = itineraryWithSpecies();
 const all = sites();
 const regs = regions();
 const regionOf = Object.fromEntries(regs.map((r) => [r.id, r]));
-// no-JS default: day 1 (first numbered day); the script below picks today / the next day
-const firstDay = dws.find((d) => typeof d.day.day === 'number') ?? dws[0];
+const dayOf = new Map(days.map((d) => [d.date, d]));
 const start = days[0]?.date;
 const end = days.at(-1)?.date;
-// «Прошедшие дни»: days before today (Bogotá time) go into a collapsed <details>. Build-time split is the no-JS
-// fallback; the inline script after the list re-splits against the viewer's clock before first paint, so a page
-// cached offline days ago is still right.
-const bogotaToday = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Bogota' }).format(new Date());
-const past = dws.filter((d) => d.day.date < bogotaToday);
-const future = dws.filter((d) => d.day.date >= bogotaToday);
-// «Увидели …» teaser (Anya's eBird checklists, /seen/)
-const seenSt = observations()?.stats;
-const seenLast = lastChecklist();
+const base = import.meta.env.BASE_URL;
+// summary of Anya's eBird checklists (/seen/): species, lifers, checklists, days with checklists, route sites with checklists
+const st = observations()?.stats;
+const nSites = st ? Object.keys(st.by_site).length : 0;
+const kpis = st ? [
+  { n: st.species, w: plural(st.species, 'вид', 'вида', 'видов') },
+  { n: st.lifers, w: plural(st.lifers, 'лайфер', 'лайфера', 'лайферов'), lf: true },
+  { n: st.checklists, w: plural(st.checklists, 'чеклист', 'чеклиста', 'чеклистов') },
+  { n: st.days, w: plural(st.days, 'день', 'дня', 'дней') },
+  { n: nSites, w: plural(nSites, 'локация', 'локации', 'локаций') },
+] : [];
+// auto-computed highlights (lib/data tripHighlights), each linking to its day / site / family page
+const hl = tripHighlights();
+// mini-facts under the KPI row: a short label, then one link «what · number» (no «день N», one «·» per cell)
+type Fact = { what: string; href: string | null; value: string };
+const dayHref = (date: string) => (dayOf.has(date) ? `${base}days/${date}/` : null);
+const facts: Fact[] = [];
+if (hl?.richestDay) facts.push({ what: 'Лучший день', href: dayHref(hl.richestDay.date), value: `${fmtDaysShort([hl.richestDay.date])} · ${hl.richestDay.species} ${plural(hl.richestDay.species, 'вид', 'вида', 'видов')}` });
+if (hl?.richestSite) facts.push({ what: 'Лучшая локация', href: `${base}sites/${hl.richestSite.site.id}/`, value: `${hl.richestSite.site.name_ru || hl.richestSite.site.name} · ${hl.richestSite.species}` });
+if (hl?.lifersDay) facts.push({ what: 'Больше всего лайферов', href: dayHref(hl.lifersDay.date), value: `${fmtDaysShort([hl.lifersDay.date])} · ${hl.lifersDay.lifers}` });
+if (hl?.topFamily) {
+  const f = hl.topFamily.family;
+  facts.push({ what: 'Крупнейшее семейство', href: `${base}families/${f.slug}/`, value: `${f.names.ru ?? f.names.en ?? f.sci} · ${hl.topFamily.species}` });
+}
 ---
-<Base title="Маршрут" description="Маршрут тура по южной Колумбии, октябрь 2026: дни, локации, вероятные виды">
+<Base title="Маршрут" description="Тур по южной Колумбии, октябрь 2026: дни, локации, кого ожидали и кого видели">
   <h1>Маршрут</h1>
-  {days.length === 0 ? <p class="card muted">Данные маршрута ещё собираются.</p> : (
+  {days.length === 0 ? <p class="card muted">Данных маршрута нет.</p> : (
     <>
-      <p class="muted lead">{fmtDateRu(start!, false)} – {fmtDateRu(end!, false)} 2026 · Богота, Уила, Путумайо, Нариньо</p>
-      {seenSt && <a class="seen-teaser" href={`${import.meta.env.BASE_URL}seen/`}><span class="ck" aria-hidden="true">✓</span><span class="tx"><b>{seenSt.species}</b> {plural(seenSt.species, 'вид', 'вида', 'видов')} · <b>{seenSt.lifers}</b> {plural(seenSt.lifers, 'лайфер', 'лайфера', 'лайферов')}{seenLast && <span class="dt"> {fmtDaysShort([seenLast.date])}{seenLast.time && <> {seenLast.time}</>}</span>}</span><span class="ar" aria-hidden="true">→</span></a>}
-      <section class="today" aria-label="Сегодня" data-start={start} data-end={end} data-first={firstDay.day.date}>
-        <div class="tlabel"><span class="tl">Первый день тура</span> <span class="countdown muted"></span></div>
-        {dws.map((d) => <DayCard d={d} compact hidden={d !== firstDay} />)}
-      </section>
+      <p class="muted lead">Тур прошёл {fmtDateRu(start!, false)} – {fmtDateRu(end!, false)} 2026 · Богота, Уила, Путумайо, Нариньо</p>
+      {st && (
+        <section class="summary" aria-label="Итоги тура">
+          <a class="kpis" href={`${base}seen/`}>
+            {kpis.map((k) => <span class:list={['kpi', { lf: k.lf }]}><b>{k.n}</b><span>{k.w}</span></span>)}
+          </a>
+          {facts.length > 0 && (
+            <dl class="facts">
+              {facts.map((f) => <div class="fact"><dt>{f.what}</dt><dd>{f.href ? <a href={f.href}>{f.value}</a> : f.value}</dd></div>)}
+            </dl>
+          )}
+          <a class="all" href={`${base}seen/`}>Все наблюдения →</a>
+        </section>
+      )}
 
       <RouteMap client:load days={days} sites={all} regions={regs} />
 
       <h2>По дням</h2>
-      {(() => {
-        // every row carries its region heading; it is hidden when the previous row in the same block has the same region
-        const row = (d: (typeof dws)[number], prev: (typeof dws)[number] | undefined) => (
+      <div class="bydays">
+        {dws.map((d, i) => (
           <div class="drow" data-date={d.day.date} data-region={d.day.region}>
-            <h3 class="reg" hidden={prev?.day.region === d.day.region} style={`color:${regionOf[d.day.region]?.color}`}>{regionOf[d.day.region]?.name_ru ?? d.day.region}</h3>
+            {dws[i - 1]?.day.region !== d.day.region && <h3 class="reg" style={`color:${regionOf[d.day.region]?.color}`}>{regionOf[d.day.region]?.name_ru ?? d.day.region}</h3>}
             <DayCard d={d} id={`d${d.day.date}`} />
           </div>
-        );
-        return (
-          <div class="bydays">
-            <details class="past" hidden={past.length === 0} open={future.length === 0}>
-              <summary><span>Прошедшие дни · <span class="pn">{past.length}</span> <span class="pw">{plural(past.length, 'день', 'дня', 'дней')}</span></span></summary>
-              {past.map((d, i) => row(d, past[i - 1]))}
-            </details>
-            {future.map((d, i) => row(d, future[i - 1]))}
-          </div>
-        );
-      })()}
-      <script is:inline>
-        (() => {
-          const box = document.currentScript.previousElementSibling;
-          let today;
-          try { today = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Bogota' }).format(new Date()); } catch { return; }
-          if (!box || !/^\d{4}-\d{2}-\d{2}$/.test(today)) return;
-          const det = box.querySelector('details.past');
-          const rows = [...box.querySelectorAll('.drow')];
-          let n = 0;
-          for (const r of rows) {
-            if (r.dataset.date < today) { det.append(r); n++; } else box.append(r);
-          }
-          for (const parent of [det, box]) {
-            let prev = '';
-            for (const r of parent.querySelectorAll(':scope > .drow')) {
-              r.querySelector('.reg').hidden = r.dataset.region === prev;
-              prev = r.dataset.region;
-            }
-          }
-          const m10 = n % 10, m100 = n % 100;
-          det.querySelector('.pn').textContent = n;
-          det.querySelector('.pw').textContent = m10 === 1 && m100 !== 11 ? 'день' : m10 >= 2 && m10 <= 4 && (m100 < 12 || m100 > 14) ? 'дня' : 'дней';
-          det.hidden = n === 0;
-          det.open = n > 0 && n === rows.length;
-        })();
-      </script>
+        ))}
+      </div>
     </>
   )}
 </Base>
-<script>
-  const box = document.querySelector<HTMLElement>('.today');
-  if (box) {
-    // today is Bogotá time (the tour's clock); device-local date only if Intl throws
-    let today: string;
-    try { today = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Bogota' }).format(new Date()); } catch {
-      const pad = (n: number) => String(n).padStart(2, '0');
-      const now = new Date();
-      today = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
-    }
-    const cards = [...box.querySelectorAll<HTMLElement>('.daycard')];
-    const { start, end, first } = box.dataset as { start: string; end: string; first: string };
-    const days = (a: string, b: string) => Math.round((Date.parse(b) - Date.parse(a)) / 864e5);
-    const plural = (n: number, a: string, b: string, c: string) => (n % 10 === 1 && n % 100 !== 11 ? a : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14) ? b : c);
-    let pick: HTMLElement | undefined, label = '', count = '';
-    if (today < start) {
-      pick = cards.find((c) => c.dataset.date === first);
-      const n = days(today, start);
-      label = 'Первый день тура';
-      count = `до поездки ${n} ${plural(n, 'день', 'дня', 'дней')}`;
-    } else if (today > end) {
-      pick = cards.at(-1);
-      label = 'Поездка завершена · последний день';
-    } else {
-      pick = cards.find((c) => c.dataset.date === today) ?? cards.find((c) => c.dataset.date! > today);
-      label = pick?.dataset.date === today ? 'Сегодня' : 'Ближайший день';
-    }
-    if (pick) {
-      cards.forEach((c) => (c.hidden = c !== pick));
-      box.querySelector('.tl')!.textContent = label;
-      box.querySelector('.countdown')!.textContent = count ? `· ${count}` : '';
-      document.getElementById(`d${pick.dataset.date}`)?.classList.add('is-today');
-    }
-  }
-</script>
 <style>
   .lead { margin-top: -4px; }
-  .seen-teaser { display: flex; align-items: center; gap: 6px; min-height: 44px; padding: 6px 12px; margin: 4px 0 0; border-radius: 12px;
-    background: var(--seen-bg); color: var(--fg); font-size: .95rem; }
-  .seen-teaser:hover { text-decoration: none; }
-  .seen-teaser b { color: var(--seen-fg); }
-  .seen-teaser .ck { color: var(--seen-fg); font-weight: 700; }
-  .seen-teaser .tx { flex: 1; min-width: 0; }
-  .seen-teaser .dt { color: var(--muted); font-size: .85em; white-space: nowrap; }
-  .seen-teaser .ar { color: var(--seen-fg); }
-  .today { margin: 12px 0 18px; }
-  .tlabel { font-size: .8rem; text-transform: uppercase; letter-spacing: .06em; font-weight: 600; color: var(--accent); }
-  .tlabel .countdown { text-transform: none; letter-spacing: 0; font-weight: 400; font-size: .9rem; }
-  .today :global(.daycard) { margin-top: 6px; box-shadow: 0 1px 8px rgba(0,0,0,.08); }
-  .today :global(.dtitle) { font-size: 1.2rem; }
+  .summary { margin: 8px 0 14px; padding: 10px 12px; border-radius: 12px; background: var(--seen-bg); }
+  .kpis { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px 6px; max-width: 600px; color: var(--fg); }
+  .kpis:hover { text-decoration: none; }
+  .kpi { display: flex; flex-direction: column; min-width: 0; }
+  .kpi b { font-size: 1.4rem; line-height: 1.1; font-variant-numeric: tabular-nums; color: var(--seen-fg); }
+  .kpi.lf b { color: var(--accent-2); }
+  .kpi > span { font-size: .78rem; color: var(--muted); line-height: 1.2; }
+  .facts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 12px; margin: 14px 0 0; }
+  .fact { min-width: 0; }
+  .fact dt { font-size: .78rem; color: var(--muted); line-height: 1.2; }
+  .fact dd { margin: 1px 0 0; font-size: .95rem; font-weight: 500; line-height: 1.25; }
+  .all { display: inline-block; margin-top: 12px; font-size: .85rem; color: var(--seen-fg); font-weight: 600; }
+  @media (min-width: 640px) { .facts { grid-template-columns: repeat(4, minmax(0, max-content)); column-gap: 32px; } }
+  @media (max-width: 380px) { .kpi b { font-size: 1.2rem; } .kpis { gap: 4px; } }
   .reg { margin: 18px 0 4px; font-size: 1rem; }
-  .past { margin: 8px 0 14px; border: 1px solid var(--line); border-radius: 12px; padding: 0 10px; }
-  .past[hidden] { display: none; }
-  .past > summary {
-    min-height: 44px; display: flex; align-items: center; gap: 8px; cursor: pointer; list-style: none;
-    font-weight: 600; color: var(--muted);
-  }
-  .past > summary::-webkit-details-marker { display: none; }
-  .past > summary::before { content: '▸'; color: var(--muted); width: 12px; transition: transform .15s; }
-  .past[open] > summary::before { transform: rotate(90deg); }
-  .past[open] { padding-bottom: 4px; }
-  .past .drow:first-of-type .reg { margin-top: 4px; }
-  :global(.daycard.is-today) { outline: 2px solid var(--accent); }
 </style>

@@ -1,6 +1,6 @@
 /**
  * Shared species filter: «Точно · Точно и возможно · Все» + «Все · Интересные · Почти-эндемики · Эндемики» + «Все · Видели ·
- * Ещё нет» (seen on the trip, data/observations.json; the control shows only on lists with a seen row).
+ * Не видели» (seen on the trip, data/observations.json; the control shows only on lists with a seen row).
  * One choice for the whole page, kept in the page URL (`lv=sure|maybe`, `tag=int|nend|end`, `seen=1|0`; omitted at the default) and
  * applied identically to every list on it; a shared link or a reload reproduces the view.
  * Nothing is remembered: a page opened without filter params starts at the defaults. Earlier versions kept the
@@ -26,7 +26,7 @@ export type Tier = 0 | 1 | 2 | 3;
 export const TAGS: Tag[] = ['all', 'int', 'near', 'end'];
 export const tierOf = (interesting: boolean, nearEndemic: boolean, endemic: boolean): Tier =>
   endemic ? 3 : nearEndemic ? 2 : interesting ? 1 : 0;
-/** «Все · Видели · Ещё нет»: every species / seen on the trip / not seen yet. */
+/** «Все · Видели · Не видели»: every species / seen on the trip / not seen. */
 export type Seen = 'all' | 'yes' | 'no';
 export interface Filter { level: Level; tag: Tag; seen: Seen }
 /** localStorage keys of the old remembered filter (site-wide `cb.filter…`, per page `cb.f:<path>` / `cb.fp:<path>`); removed on load. */
@@ -34,9 +34,9 @@ const STALE_KEY = /^cb\.(filter|fp?:)/;
 export const DEFAULT_FILTER: Filter = { level: 'all', tag: 'all', seen: 'all' };
 export const LEVEL_LABEL: Record<Level, string> = { sure: 'Точно', maybe: 'Точно и возможно', all: 'Все' };
 export const TAG_LABEL: Record<Tag, string> = { all: 'Все', int: 'Интересные', near: 'Почти-эндемики', end: 'Эндемики' };
-export const SEEN_LABEL: Record<Seen, string> = { all: 'Все', yes: 'Видели', no: 'Ещё нет' };
+export const SEEN_LABEL: Record<Seen, string> = { all: 'Все', yes: 'Видели', no: 'Не видели' };
 
-/** The filter in the URL (`lv`, `tag`, `seen`; the tag «Почти-эндемики» is `nend` there, «Видели» / «Ещё нет» are
+/** The filter in the URL (`lv`, `tag`, `seen`; the tag «Почти-эндемики» is `nend` there, «Видели» / «Не видели» are
  * `seen=1` / `seen=0`) or the default (all «Все»). Self-contained: inlined into pages via toString(). */
 export function readFilter(): { level: 'sure' | 'maybe' | 'all'; tag: 'all' | 'int' | 'near' | 'end'; seen: 'all' | 'yes' | 'no' } {
   let level: 'sure' | 'maybe' | 'all' = 'all', tag: 'all' | 'int' | 'near' | 'end' = 'all';
