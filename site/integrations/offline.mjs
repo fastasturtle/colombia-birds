@@ -25,8 +25,9 @@ import { fileURLToPath } from 'node:url';
 const PHOTO_ESTIMATE = { '-thumb.jpg': 23040, '-medium.jpg': 107520 };
 /** Generated here or must always come from the network: never part of the pack. */
 const EXCLUDE = new Set(['offline-manifest.json', 'version.json', 'sw.js']);
-/** Hidden pages (not linked from the site, noindex): never part of the pack. Paths relative to dist/. */
-const EXCLUDE_PREFIXES = ['igor-500/'];
+/** Hidden pages (not linked from the site, noindex): never part of the pack. Paths relative to dist/. None at the moment. */
+/** @type {string[]} */
+const EXCLUDE_PREFIXES = [];
 const META_RE = /<meta name="build-version" content="[^"]*"\s*\/?>/;
 
 /** @param {Buffer | string} buf */

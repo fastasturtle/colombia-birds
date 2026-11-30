@@ -63,18 +63,16 @@
 - Добавить пару «похожие виды»: `content/similar/<slug-a>--<slug-b>.md`.
 - Факт-чек карточек: скилл `fact-check` ставит `checked: <дата>` во frontmatter; `python3 scripts/card_index.py` пересобирает `docs/fact-check/INDEX.md` (сколько проверено, какие нет).
 - Загрузить фото для набора видов: Actions → pipeline → steps `photos upload`, `only` = слаги.
-- Погода: `data/weather.json` (прогноз Open-Meteo утро/день/вечер по дням и локациям) обновляет без ИИ ежедневный
-  workflow `.github/workflows/weather.yml` (05:13 Боготы, шаг `weather`, коммит + деплой). Вручную: `uv run python run.py weather`
-  или Actions → weather → Run workflow. Ночёвка вне `data/sites.json` (отель в городе): поле дня
+- Погода: `data/weather.json` (прогноз Open-Meteo утро/день/вечер по дням и локациям) обновляет без ИИ workflow
+  `.github/workflows/weather.yml` (шаг `weather`, коммит + деплой). Расписание выключено после поездки (в туре шёл
+  ежедневно в 05:13 Боготы), теперь только вручную: Actions → weather → Run workflow или `uv run python run.py weather`. Ночёвка вне `data/sites.json` (отель в городе): поле дня
   `overnight_loc` `{id, name_ru, lat, lon}` в `data/itinerary.json` (высота из `elev_sleep`), без него — Богота. На сайте: `WeatherDay.astro` на странице дня и строка в `DayCard.astro`.
-- Наблюдения в туре (что уже увидели) обновляются сами: workflow `.github/workflows/observations.yml` каждые 2 часа
-  (до конца поездки плюс день: последняя дата `data/itinerary.json`; ручной запуск работает всегда) запускает `run.py ebird_trip observations` — шаг `ebird_trip` берёт новые чеклисты Ани из публичного отчёта поездки
+- Наблюдения в туре (что уже увидели): workflow `.github/workflows/observations.yml` (в туре шёл каждые 2 часа, после
+  поездки расписание выключено, только ручной запуск: Actions → observations → Run workflow) запускает
+  `run.py ebird_trip observations` — шаг `ebird_trip` берёт новые чеклисты Ани из публичного отчёта поездки
   eBird (`pipeline/sources/ebird/trip_reports.json` → `trip_report.csv`), `observations` сливает их с выгрузкой
   (выгрузка главнее по `Submission ID`), коммит и деплой только при изменениях. Вручную:
-  `uv run python run.py ebird_trip observations` или Actions → observations → Run workflow. Тот же workflow затем
-  запускает шаг `igor500` (`continue-on-error`): из того же отчёта он пересчитывает `data/igor500.json` для скрытой
-  страницы `/igor-500/` (кандидаты по локациям, счёт, `as_of`); в репозиторий попадают только производные данные,
-  без списков видов Игоря и группы, чеклистов и локаций (решение владельца). Без секрета
+  `uv run python run.py ebird_trip observations` или Actions → observations → Run workflow. Без секрета
   `EBIRD_API_KEY` из отчёта приходят только виды и численность, поэтому ручная выгрузка остаётся нужна: комментарии,
   коды гнездования, протокол и длительность, а также чеклисты 1–2 октября (до начала отчёта, только в выгрузке).
   Выгрузка: Аня присылает новую выгрузку eBird («Download my data», `MyEBirdData.csv`).
@@ -87,8 +85,10 @@
   отчёта поездки (только имена и числа: виды, чеклисты; без чеклистов, локаций и списков видов — решение владельца),
   его тоже обновляет `ebird_trip`.
   Подробная процедура (проверка отчёта, несопоставленные виды, чеклисты без локации, деплой): скилл `ebird`.
-- Расписания `observations` (каждые 2 часа) и `weather` (10:13 UTC): GitHub под нагрузкой запускает cron с опозданием
-  на часы, поэтому оба workflow вовремя запускает cron Cloudflare Worker (`worker/`, `[triggers]` в `wrangler.toml`,
-  `observations` в :47 с input `scheduled=true`, чтобы после поездки он останавливался, как cron GitHub). Cron GitHub
-  в workflow оставлены запасными. Токену `REPORTS_TOKEN` для этого нужно право Actions: Read and write (`worker/README.md`).
+- Расписания выключены после поездки (2026-10-25), все workflow запускаются только вручную. В туре `observations`
+  (каждые 2 часа) и `weather` (10:13 UTC) запускал вовремя cron Cloudflare Worker (`worker/`, `[triggers]` в
+  `wrangler.toml`, `observations` в :47 с input `scheduled=true`), а cron GitHub были запасными. Сейчас в
+  `wrangler.toml` `crons = []` (именно пустой массив снимает расписания при деплое Worker; старые строки рядом
+  комментарием), блоки `schedule:` в workflow закомментированы; код диспетчера и кнопка «Сообщить об ошибке» не
+  тронуты. Включить снова: вернуть строки cron и раскомментировать `schedule:` (подробно в `worker/README.md`).
 - Прогресс пайплайна в CI: `curl -s https://pub-5e58909dbd0e457c85e4e36ef2cdc583.r2.dev/status/pipeline.json` (обновляется раз в минуту; локально `pipeline/cache/status.json`, см. `pipeline/README.md`).

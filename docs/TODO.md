@@ -89,7 +89,6 @@
 - [x] Страница «История Колумбии» `/history/` (01.10): `content/history.md` (хронология, эпохи, «где маршрут касается истории», что почитать, источники; выборы 2026 и обстановка на юге на сентябрь 2026). Разведка, расхождения источников и непроверенное — `docs/research/colombia-history.md`; раздел о безопасности и выборах пересматривать перед поездкой
 
 ## Сайт
-- [ ] Скрытая страница `/igor-500/` (план Игоря до 500 видов, не в навигации, noindex, не в офлайн-пакете) обновляется сама: шаг `igor500` в workflow `observations` каждые 2 часа пересчитывает `data/igor500.json` из отчёта поездки eBird (только производные данные: счёт, кандидаты по локациям, пропущенное; без списков видов Игоря и группы, чеклистов и локаций). После тура страницу, шаг, `pipeline/mappings/igor500.json` и `data/igor500.json` можно удалить
 - [x] Кнопка «сообщить об ошибке»: `worker/` + `.github/workflows/worker.yml` + `site/src/components/ReportButton.svelte` (скилл `.claude/skills/error-reports`)
   - [x] Интеграция с книгой Lynx «Birds of Colombia» (Hilty 2021): указатель, литература и индекс семейств транскрибированы в `pipeline/sources/lynx/`, шаг `lynx` → `data/lynx_pages.json`, страница показана на карточке вида и семейства
   - [ ] Lynx: 20 видов без страницы (`data/sources/lynx_report.md`, раздел Unmatched) — по фото указателя их в книге нет (залётные, интродуценты, Thinocoridae, свежие сплиты: Great-billed / Black-billed Seed-Finch, Stripe-cheeked Woodpecker и др.); *Myiopagis caniceps* — книга делит на Amazonian (386) и Choco Grey Elaenia (387), выбрать. Проверить `aco_to_ebird` для *Contopus cinereus* и *Myiopagis caniceps* (маппинги Contopus/Myiopagis сделаны в аудите 27.09: contopus-bogotensis, myiopagis-cinerea/parambae; страницу Lynx для них выбрать)
@@ -150,3 +149,4 @@
 - [ ] У части лицензий Commons в `license_url` нет завершающего слэша
 - [ ] Скиллы для агентов: `/write-species-text`, `/add-similar-pair`, `/fetch-photos`
 - [x] Надёжные расписания (19.10): GitHub запускал `observations` раз в 5–7 часов вместо 2, `weather` в 16:44 вместо 10:00. Cron GitHub сдвинуты с ровного часа (:17, 10:13) и остались запасными, основной запуск — cron Cloudflare Worker (`worker/`, :47 каждые 2 часа и 10:13 UTC) через `workflow_dispatch`. Проверить после деплоя Worker: у `REPORTS_TOKEN` право Actions: Read and write, в Actions → observations прогон `workflow_dispatch` в xx:47
+- [x] Расписания выключены после поездки (30.11): `schedule:` в `observations.yml` и `weather.yml` закомментированы, у Worker `crons = []`; оба workflow только вручную.
